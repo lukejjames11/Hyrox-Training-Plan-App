@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Minneapolis Doubles training</title>
-<meta name="claude:search" content="An 18-week HYROX Mixed Doubles training app for two partners, made for phones. Each person enters their own starting weights and each week shows every session's exercises, sets, reps and weights, with a best exercise, gym-friendly alternatives to swap in, and how-to instructions with simple start-and-finish stick-figure drawings for every move. Every day ends with a five-minute, five-exercise core circuit. Includes check-offs, a race countdown, phase timeline, equipment settings and race weights.">
+<meta name="claude:search" content="An 18-week HYROX Mixed Doubles training app for two partners, made for phones. Each person enters their own starting weights and each week shows every session's exercises, sets, reps and weights, with a best exercise, gym-friendly alternatives or your own custom exercise to swap in, and how-to instructions with simple start-and-finish stick-figure drawings for every move. Every day ends with a five-minute, five-exercise core circuit. Includes check-offs, a race countdown, phase timeline, equipment settings and race weights.">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0e3b43">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -126,6 +126,7 @@ main{padding:12px 0 30px}
 .ex{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:4px 12px;padding:10px 0;border-top:1px solid var(--line)}
 .ex:first-of-type{margin-top:10px}
 .exn select{width:100%;min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 8px;font-weight:600;font-size:16px}
+.exn .cust{display:block;width:100%;min-height:44px;margin-top:6px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 10px;font-size:16px}
 .exn small{display:block;color:var(--mute);font-size:13px;margin-top:3px}
 .rx{font-weight:800;font-size:18px}
 .pp{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:15px}
@@ -279,6 +280,7 @@ row:['Row',[['Rowing machine','rower','none'],['Stationary bike, hard','bike','n
 const LINK={'sledpush:2':'squat:1','sledpull:1':'hpull:0','sledpull:2':'hpull:1'};
 const RACEW={sledpush:'335 lb sled',sledpull:'227 lb sled',thruster:'13 lb ball',lunge:'44 lb bag',carry:'53 lb each hand'};
 const DOSE={skierg:['500 m','750 m','1000 m'],'skierg:2':['30 reps','45 reps','60 reps'],sledpush:['25 m','35 m','50 m'],'sledpush:1':['4 × 15 s','6 × 15 s','8 × 15 s'],'sledpush:2':['20 reps','30 reps','40 reps'],sledpull:['25 m','35 m','50 m'],'sledpull:1':['20 reps','30 reps','40 reps'],'sledpull:2':['20 reps','30 reps','40 reps'],burpee:['30 m','50 m','80 m'],row:['500 m','750 m','1000 m'],'row:1':['2 min','3 min','4 min'],carry:['100 m','150 m','200 m'],lunge:['50 m','75 m','100 m'],thruster:['40 reps','70 reps','100 reps']};
+const STDEF=['about half race volume','about three-quarters race volume','full race volume'];
 const STATIONS=['skierg','sledpush','sledpull','burpee','row','carry','lunge','thruster'];
 const STARTKEYS=['squat','hinge','lunge','stepup','legcurl','vpull','hpull','push','thruster','carry'];
 
@@ -293,19 +295,20 @@ state.settings.eq={...defEq,...state.settings.eq};state.settings.choice=state.se
 const local=()=>{try{localStorage.setItem('hyrox-msp-v2',JSON.stringify(state))}catch(e){}};
 function save(k){local()}
 const avail=v=>v[1].split('+').every(e=>e==='none'||state.settings.eq[e]);
-function ch(k){const c=state.settings.choice[k];const v=EX[k][1];if(c!=null&&v[c])return c;const i=v.findIndex(avail);return i<0?0:i}
+function ch(k){const c=state.settings.choice[k];if(c==='c')return'c';const v=EX[k][1];if(c!=null&&v[c])return c;const i=v.findIndex(avail);return i<0?0:i}
+function VAR(k,vi){return vi==='c'?[(state.settings.custom||{})[k]||'Custom exercise','none','wc']:EX[k][1][vi]}
 
 // ---------- maths ----------
 const U=()=>state.settings.unit;
 const rnd=x=>U()==='kg'?Math.max(1,Math.round(x/2)*2):Math.max(5,Math.round(x/5)*5);
 function startOf(key){const v=state.w0[key];return v>0?v:null}
 function rxFor(k,vi,n,f,station){
-  const lt=EX[k][1][vi][2];const key=`${k}:${vi}`;
+  const lt=VAR(k,vi)[2];const key=`${k}:${vi}`;
   if(lt==='race')return RACEW[k]||'';
   if(lt==='vest')return 'vest + bodyweight';
   if(lt==='none'||lt==='sub')return '';
   if(lt==='link'){const s=startOf(LINK[key]);return s?`${rnd(s*F[n])} ${U()}, heavy`:'missing'}
-  const s=startOf(key);if(!s)return 'missing';
+  const s=startOf(key);if(!s)return lt==='wc'?'':'missing';
   if(lt==='bw')return `${Math.max(3,Math.round(s*BW[n]*f))} reps`;
   if(lt==='time')return `${Math.max(15,Math.round(s*BW[n]*f/5)*5)} s`;
   const w=rnd(s*F[n]*f*(station?.8:1));
@@ -562,12 +565,12 @@ const cur=Math.max(0,Math.min(17,Math.floor((today-START)/864e5/7)));
 let sel=cur,missing=false;
 const nav=$('weeks'),list=$('daylist');
 
-function opts(k){const vi=ch(k);return EX[k][1].map((v,i)=>{const a=avail(v);const need=v[1].split('+').filter(e=>e!=='none'&&!state.settings.eq[e]).map(e=>EQN[e]).join(', ');return`<option value="${i}" ${i===vi?'selected':''}>${esc(v[0])}${i===0?' (best)':''}${a?'':` (needs ${esc(need)})`}</option>`}).join('')}
+function opts(k){const vi=ch(k);return EX[k][1].map((v,i)=>{const a=avail(v);const need=v[1].split('+').filter(e=>e!=='none'&&!state.settings.eq[e]).map(e=>EQN[e]).join(', ');return`<option value="${i}" ${i===vi?'selected':''}>${esc(v[0])}${i===0?' (best)':''}${a?'':` (needs ${esc(need)})`}</option>`}).join('')+`<option value="c" ${vi==='c'?'selected':''}>Custom exercise…</option>`}
 function slotHTML(sl,n){
-  const k=sl.k,vi=ch(k),v=EX[k][1][vi],lt=v[2];
+  const k=sl.k,vi=ch(k),v=VAR(k,vi),lt=v[2];
   let rx,pp,note=sl.note||'';
   if(sl.station){
-    const d=DOSE[`${k}:${vi}`]||DOSE[k];rx=d[sl.dose];
+    const d=DOSE[`${k}:${vi}`]||DOSE[k];rx=d?d[sl.dose]:(STDEF[sl.dose]);
     pp=rxFor(k,vi,n,1,true);
     if(k==='sledpush'&&vi===1)note='Hands on the handrails, push the belt with the motor off.';
     if(k==='skierg'&&vi===2)note='Light weight, fast and rhythmic.';
@@ -579,7 +582,7 @@ function slotHTML(sl,n){
   }
   if(!v||!avail(v))note=(note?note+' ':'')+'Not available at your gym. Pick another option.';
   const people=pp==='missing'?(missing=true,'<b class="miss">add your starting number</b>'):pp?`<b>${esc(pp)}</b>`:'';
-  return`<div class="ex"><div class="exn"><select data-ex="${k}" aria-label="${esc(EX[k][0])} exercise">${opts(k)}</select>${note?`<small>${esc(note)}</small>`:''}</div><div><div class="rx">${esc(rx)}</div><div class="pp">${people}</div></div>${howHTML(v[0],'how')}</div>`;
+  return`<div class="ex"><div class="exn"><select data-ex="${k}" aria-label="${esc(EX[k][0])} exercise">${opts(k)}</select>${vi==='c'?`<input class="cust" data-cust="${k}" placeholder="Type your exercise" value="${esc((state.settings.custom||{})[k]||'')}" aria-label="Custom ${esc(EX[k][0])} exercise" autocomplete="off">`:''}${note?`<small>${esc(note)}</small>`:''}</div><div><div class="rx">${esc(rx)}</div><div class="pp">${people}</div></div>${howHTML(v[0],'how')}</div>`;
 }
 function drawNav(){
   const live=today>=START;
@@ -605,15 +608,15 @@ function draw(){
   counts();
 }
 function counts(){$('done').textContent=Object.values(state.checks).filter(Boolean).length}
-const HINT={w:'10-rep weight',w1:'10-rep weight (one dumbbell)',w2:'10-rep weight per hand',bw:'max reps',time:'max seconds'};
+const HINT={wc:'optional: 10-rep weight',w:'10-rep weight',w1:'10-rep weight (one dumbbell)',w2:'10-rep weight per hand',bw:'max reps',time:'max seconds'};
 function drawSetup(){
   const s=state.settings;
   $('unit').value=s.unit;
   $('starts').innerHTML=STARTKEYS.map(k=>{
-    const vi=ch(k),v=EX[k][1][vi],lt=v[2];
+    const vi=ch(k),v=VAR(k,vi),lt=v[2];
     if(!HINT[lt])return'';
     const key=`${k}:${vi}`;
-    return`<tr><td>${esc(v[0])}<small>${HINT[lt]}${lt.startsWith('w')?' ('+s.unit+')':''}</small></td><td><input type="number" inputmode="decimal" min="0" id="s-${key}" data-key="${key}" value="${state.w0[key]??''}" aria-label="${esc(v[0])} starting number"></td></tr>`;
+    return`<tr><td>${esc(v[0])}<small>${HINT[lt]}${lt[0]==='w'?' ('+s.unit+')':''}</small></td><td><input type="number" inputmode="decimal" min="0" id="s-${key}" data-key="${key}" value="${state.w0[key]??''}" aria-label="${esc(v[0])} starting number"></td></tr>`;
   }).join('');
   $('eq').innerHTML=EQ.map(e=>`<label><input type="checkbox" data-eq="${e[0]}" ${s.eq[e[0]]?'checked':''}>${e[1]}</label>`).join('');
 }
@@ -627,10 +630,12 @@ $('opensetup').onclick=toSetup;
 $('closesetup').onclick=()=>{draw();$('plan').scrollIntoView({behavior:'smooth'})};
 $('warn').addEventListener('click',e=>{if(e.target.id==='gofill')toSetup()});
 addEventListener('keydown',e=>{if(/INPUT|SELECT/.test(e.target.tagName))return;if(e.key==='ArrowLeft')go(sel-1);if(e.key==='ArrowRight')go(sel+1)});
+list.addEventListener('input',e=>{const t=e.target;if(t.dataset.cust){state.settings.custom=state.settings.custom||{};state.settings.custom[t.dataset.cust]=t.value.trim();save('settings')}});
 list.addEventListener('change',e=>{
   const t=e.target;
   if(t.type==='checkbox'){if(t.checked)state.checks[t.id]=true;else delete state.checks[t.id];save('checks');counts();t.closest('.day').classList.toggle('done',t.checked);return}
-  if(t.dataset.ex){state.settings.choice[t.dataset.ex]=+t.value;save('settings');draw();drawSetup()}
+  if(t.dataset.ex){state.settings.choice[t.dataset.ex]=t.value==='c'?'c':+t.value;save('settings');draw();drawSetup();if(t.value==='c')list.querySelector(`[data-cust="${t.dataset.ex}"]`)?.focus()}
+  if(t.dataset.cust){draw();drawSetup()}
 });
 $('setup').addEventListener('input',e=>{
   const t=e.target,s=state.settings;
